@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>防災チェックリスト（地震対策完全版）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .progress-bar { transition: width 0.5s ease; }
+  .category-header { cursor: pointer; user-select: none; }
+  .check-item:hover { background-color: #f0fdf4; }
+  .check-item.checked { background-color: #dcfce7; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen" role="main">
+<div class="max-w-3xl mx-auto px-4 py-6">
+  <!-- Header -->
+  <div class="bg-red-600 text-white rounded-xl p-6 mb-6 shadow-lg">
+    <div class="flex items-center gap-3 mb-2">
+      <span class="text-4xl" aria-hidden="true">🛡️</span>
+      <h1 class="text-2xl font-bold">防災チェックリスト</h1>
+    </div>
+    <p class="text-red-100 text-sm">地震対策完全版 - 100項目で家庭の防災を徹底確認</p>
+    <div class="mt-4">
+      <div class="flex justify-between text-sm mb-1">
+        <span>達成率</span>
+        <span id="progress-text" aria-live="polite">0 / 100 項目完了</span>
+      </div>
+      <div class="bg-red-800 rounded-full h-4" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="progress-bar-container">
+        <div id="progress-bar" class="progress-bar bg-yellow-400 h-4 rounded-full" style="width:0%"></div>
+      </div>
+      <div class="mt-2 text-center">
+        <span id="progress-pct" class="text-2xl font-bold">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert -->
+  <div id="alert-banner" class="hidden bg-orange-100 border border-orange-400 text-orange-800 rounded-lg p-4 mb-4 flex items-start gap-2">
+    <span class="text-xl" aria-hidden="true">⚠️</span>
+    <div>
+      <p class="font-bold">未完了項目があります</p>
+      <p id="alert-text" class="text-sm"></p>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="flex gap-2 mb-4 flex-wrap">
+    <button onclick="resetAll()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition" aria-label="全てのチェックをリセット">🔄 リセット</button>
+    <button onclick="checkAll()" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition" aria-label="全て完了にする">✅ 全て完了</button>
+    <button onclick="filterUnchecked()" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition" aria-label="未完了のみ表示">📋 未完了のみ</button>
+    <button onclick="showAll()" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition" aria-label="全て表示">👁️ 全て表示</button>
+  </div>
+
+  <!-- Checklist -->
+  <div id="checklist-container"></div>
+</div>
+
+<script>
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+const CATEGORIES = [
+  {
+    id: 'furniture', name: '家具・建物の固定', icon: '🏠', color: 'bg-red-50 border-red-200',
+    items: [
+      '大型家具（タンス・本棚）を壁に固定した', '冷蔵庫を転倒防止具で固定した',
+      'テレビを転倒防止ベルトで固定した', '食器棚に飛び出し防止ラッチをつけた',
+      '水槽・花瓶は転倒しない場所に置いた', '高い場所に重いものを置いていない',
+      'ガラス窓に飛散防止フィルムを貼った', '寝室の家具配置を見直した（転倒時に出口をふさがない）',
+      'ピアノ・金庫等の重量物を固定した', '天井照明の固定を確認した',
+    ]
+  },
+  {
+    id: 'food', name: '備蓄食料・水', icon: '🍱', color: 'bg-orange-50 border-orange-200',
+    items: [
+      '飲料水を一人3リットル×7日分備蓄した', '食料（缶詰・レトルト）を7日分備蓄した',
+      'カセットコンロとガスボンベを備蓄した', '米・乾麺を備蓄した',
+      'チョコレート・栄養補助食品を備蓄した', '備蓄食料の賞味期限を確認した（年2回）',
+      '乳幼児用ミルク・離乳食を備蓄した（該当者）', 'ペットフードを備蓄した（該当者）',
+      '特別食（アレルギー対応）を備蓄した（該当者）', '給水袋・ポリタンクを用意した',
+    ]
+  },
+  {
+    id: 'bag', name: '非常持ち出し袋', icon: '🎒', color: 'bg-yellow-50 border-yellow-200',
+    items: [
+      '非常持ち出し袋を準備した', '懐中電灯・予備電池を入れた',
+      '救急セット（絆創膏・消毒液等）を入れた', '常備薬・処方薬のコピーを入れた',
+      '現金（小銭含む）を入れた', '身分証明書・保険証のコピーを入れた',
+      '携帯ラジオを入れた', '防寒用ブランケット・雨具を入れた',
+      '笛（ホイッスル）を入れた', '非常食・水（3日分）を入れた',
+      '手袋・マスク・ゴーグルを入れた', '非常持ち出し袋は玄関に置いた',
+    ]
+  },
+  {
+    id: 'contact', name: '連絡手段・情報収集', icon: '📱', color: 'bg-green-50 border-green-200',
+    items: [
+      '家族の集合場所を2箇所以上決めた', '緊急連絡先を家族全員が知っている',
+      '171（災害用伝言ダイヤル）の使い方を確認した', '携帯の緊急避難場所アプリを入れた',
+      'ハザードマップを確認・印刷した', '地域の防災無線の場所を確認した',
+      '近隣の避難所を3箇所確認した', '安否確認の手順を家族で共有した',
+      'スマートフォンの充電を日常的にキープする', 'モバイルバッテリーを充電済みで備蓄した',
+    ]
+  },
+  {
+    id: 'evacuation', name: '避難場所・経路', icon: '🗺️', color: 'bg-blue-50 border-blue-200',
+    items: [
+      '第1・第2避難所を確認した', '自宅から避難所までの経路を歩いて確認した',
+      '危険箇所（ブロック塀・電柱）を経路上でチェックした', '夜間の避難経路も確認した',
+      '車での避難ルートを確認した（渋滞を考慮）', '避難指示が出たらすぐ動ける準備がある',
+      '集合場所を職場・学校の子供と共有した', '要介護者・高齢者の避難支援計画がある',
+      'ペットの避難先を確認した', '近所の避難支援者をリストアップした',
+    ]
+  },
+  {
+    id: 'utility', name: 'ライフライン対策', icon: '⚡', color: 'bg-purple-50 border-purple-200',
+    items: [
+      'ガスの元栓の場所を家族全員が知っている', '電気のブレーカーの場所と操作を知っている',
+      '水道の止水栓の場所を確認した', 'ブレーカーを落として避難する手順を知っている',
+      'ガス漏れ時の対処法を知っている', '簡易トイレを7日分以上備蓄した',
+      'ポリ袋を大量に備蓄した（トイレ代替等）', '停電時の暖房・冷房対策を準備した',
+      'ロウソク・ランタンを備蓄した（火災に注意）', '太陽光充電器を備蓄した',
+    ]
+  },
+  {
+    id: 'medical', name: '医療・衛生', icon: '🏥', color: 'bg-pink-50 border-pink-200',
+    items: [
+      '救急箱の中身を定期的に確認・補充している', '止血・骨折処置等の応急手当を学んだ',
+      '常備薬（解熱剤・整腸剤等）を備蓄した', '処方薬を余裕を持って準備している',
+      'アレルギー情報を記録・携帯している', 'マスク・消毒液を100枚・1リットル以上備蓄した',
+      '歯ブラシ・生理用品等の衛生用品を備蓄した', '赤ちゃん用品（おむつ等）を備蓄した（該当者）',
+      '眼鏡・補聴器の予備を用意した（該当者）', 'かかりつけ医・病院の連絡先を記録した',
+    ]
+  },
+  {
+    id: 'knowledge', name: '知識・訓練', icon: '📚', color: 'bg-teal-50 border-teal-200',
+    items: [
+      '地域の防災訓練に年1回以上参加した', '消火器の使い方を実際に訓練した',
+      '心肺蘇生（CPR）のやり方を学んだ', 'AEDの場所と使い方を知っている',
+      '家族で防災会議を年2回以上開いた', '子供に地震の際の身の守り方を教えた',
+      '倒壊建物からの脱出方法を知っている', '土砂災害・洪水時の行動を知っている',
+      '火災時の煙からの身の守り方を知っている', '避難行動要支援者名簿に登録した（該当者）',
+    ]
+  },
+  {
+    id: 'document', name: '書類・記録', icon: '📄', color: 'bg-indigo-50 border-indigo-200',
+    items: [
+      '重要書類（権利書・保険証書等）をコピーした', '通帳・キャッシュカードの情報を安全に保管した',
+      '家財保険・地震保険に加入した', '保険証書のコピーを非常袋に入れた',
+      '緊急連絡先リストを紙で作成した', '住宅の耐震診断を受けた',
+      '家の写真（家財含む）を撮影してクラウド保存した', '遺言・エンディングノートを作成した',
+      '家族のお薬手帳のコピーを保管した', '子供の学校の緊急連絡先を確認した',
+    ]
+  },
+  {
+    id: 'community', name: '地域・コミュニティ', icon: '🤝', color: 'bg-amber-50 border-amber-200',
+    items: [
+      '自治会・町内会の防災組織を把握している', '近所の一人暮らし高齢者を把握している',
+      '地域の防災マップを持っている', '隣近所と顔見知りの関係を築いている',
+      '地域の井戸・貯水槽の場所を知っている', 'マンション管理組合の防災計画を確認した',
+      '地域のボランティアセンターの場所を知っている', '支援が必要な人（障害者・外国人等）を把握している',
+      '近くの消防署・警察署の場所と連絡先を知っている', '自主防災組織に参加した（または参加を検討した）',
+    ]
+  },
+];
+
+let state = {};
+let filterMode = false;
+
+function loadState() {
+  const saved = localStorage.getItem('earthquake-checklist-v1');
+  if (saved) {
+    try { state = JSON.parse(saved); } catch(e) { state = {}; }
+  }
+}
+
+function saveState() {
+  localStorage.setItem('earthquake-checklist-v1', JSON.stringify(state));
+}
+
+function getKey(catId, idx) { return `${catId}_${idx}`; }
+
+function countChecked() {
+  return Object.values(state).filter(Boolean).length;
+}
+
+function updateProgress() {
+  const total = CATEGORIES.reduce((s, c) => s + c.items.length, 0);
+  const checked = countChecked();
+  const pct = Math.round((checked / total) * 100);
+  document.getElementById('progress-text').textContent = `${checked} / ${total} 項目完了`;
+  document.getElementById('progress-pct').textContent = `${pct}%`;
+  const bar = document.getElementById('progress-bar');
+  bar.style.width = `${pct}%`;
+  const container = document.getElementById('progress-bar-container');
+  container.setAttribute('aria-valuenow', pct);
+
+  const alertBanner = document.getElementById('alert-banner');
+  const unchecked = total - checked;
+  if (pct < 100 && checked > 0) {
+    alertBanner.classList.remove('hidden');
+    document.getElementById('alert-text').textContent = `まだ ${unchecked} 項目が未完了です。定期的に見直しましょう。`;
+  } else {
+    alertBanner.classList.add('hidden');
+  }
+
+  // color bar
+  if (pct < 30) bar.className = 'progress-bar bg-red-400 h-4 rounded-full';
+  else if (pct < 60) bar.className = 'progress-bar bg-orange-400 h-4 rounded-full';
+  else if (pct < 80) bar.className = 'progress-bar bg-yellow-400 h-4 rounded-full';
+  else bar.className = 'progress-bar bg-green-400 h-4 rounded-full';
+}
+
+function renderChecklist() {
+  const container = document.getElementById('checklist-container');
+  let html = '';
+  CATEGORIES.forEach(cat => {
+    const catChecked = cat.items.filter((_, i) => state[getKey(cat.id, i)]).length;
+    const catTotal = cat.items.length;
+    const catPct = Math.round((catChecked / catTotal) * 100);
+
+    let itemsHtml = '';
+    cat.items.forEach((item, i) => {
+      const key = getKey(cat.id, i);
+      const checked = state[key] ? true : false;
+      if (filterMode && checked) return;
+      itemsHtml += `
+        <div class="check-item flex items-center gap-3 p-3 rounded-lg mb-1 border border-transparent transition cursor-pointer ${checked ? 'checked' : ''}"
+             role="checkbox" aria-checked="${checked}" tabindex="0"
+             onclick="toggleItem('${escapeHtml(cat.id)}', ${i})"
+             onkeydown="if(event.key===' '||event.key==='Enter'){toggleItem('${escapeHtml(cat.id)}',${i});event.preventDefault()}"
+             data-key="${escapeHtml(key)}">
+          <span class="flex-shrink-0 w-6 h-6 rounded border-2 ${checked ? 'bg-green-500 border-green-500' : 'border-gray-300'} flex items-center justify-center" aria-hidden="true">
+            ${checked ? '<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>' : ''}
+          </span>
+          <span class="text-sm ${checked ? 'line-through text-gray-400' : 'text-gray-700'}">${escapeHtml(item)}</span>
+        </div>`;
+    });
+
+    if (filterMode && catChecked === catTotal) return;
+
+    html += `
+      <div class="mb-4 border rounded-xl overflow-hidden ${cat.color}">
+        <div class="category-header p-4 flex items-center justify-between" onclick="toggleCategory('${escapeHtml(cat.id)}')" role="button" aria-expanded="true" aria-label="${escapeHtml(cat.name)}カテゴリを開閉">
+          <div class="flex items-center gap-2">
+            <span class="text-xl" aria-hidden="true">${cat.icon}</span>
+            <h2 class="font-bold text-gray-800">${escapeHtml(cat.name)}</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-medium ${catChecked === catTotal ? 'text-green-600' : 'text-gray-500'}">${catChecked}/${catTotal}</span>
+            <div class="w-16 bg-gray-200 rounded-full h-2">
+              <div class="bg-green-500 h-2 rounded-full" style="width:${catPct}%"></div>
+            </div>
+            <svg id="chevron-${escapeHtml(cat.id)}" class="w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
+        </div>
+        <div id="cat-items-${escapeHtml(cat.id)}" class="px-4 pb-3">
+          ${itemsHtml || '<p class="text-sm text-gray-500 py-2">全て完了済みです！ 🎉</p>'}
+        </div>
+      </div>`;
+  });
+  container.innerHTML = html;
+  updateProgress();
+}
+
+function toggleItem(catId, idx) {
+  const key = getKey(catId, idx);
+  state[key] = !state[key];
+  saveState();
+  renderChecklist();
+}
+
+function toggleCategory(catId) {
+  const el = document.getElementById(`cat-items-${catId}`);
+  const chevron = document.getElementById(`chevron-${catId}`);
+  if (el.style.display === 'none') {
+    el.style.display = '';
+    chevron.style.transform = '';
+  } else {
+    el.style.display = 'none';
+    chevron.style.transform = 'rotate(-90deg)';
+  }
+}
+
+function resetAll() {
+  if (confirm('全てのチェックをリセットしますか？')) {
+    state = {};
+    saveState();
+    filterMode = false;
+    renderChecklist();
+  }
+}
+
+function checkAll() {
+  CATEGORIES.forEach(cat => {
+    cat.items.forEach((_, i) => { state[getKey(cat.id, i)] = true; });
+  });
+  saveState();
+  renderChecklist();
+}
+
+function filterUnchecked() {
+  filterMode = true;
+  renderChecklist();
+}
+
+function showAll() {
+  filterMode = false;
+  renderChecklist();
+}
+
+loadState();
+renderChecklist();
+</script>
+</body>
+</html>
